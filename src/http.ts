@@ -19,8 +19,30 @@ const OPERATOR_TOKEN = process.env.OPERATOR_TOKEN || "";
 
 function isOperatorRequest(req: Request): boolean {
   if (!OPERATOR_TOKEN) return true; // self-hosted, no client mode configured
-  const provided = req.headers["x-operator-token"] as string | undefined;
+  const provided =
+    (req.headers["x-operator-token"] as string | undefined) ||
+    (req.query.operator_token as string | undefined);
   return !!provided && provided === OPERATOR_TOKEN;
+}
+
+// Gate the unscoped (all-accounts) surfaces. When OPERATOR_TOKEN is set, an
+// unscoped request without a valid operator token is DENIED (it used to fall
+// back to all-accounts client access). Customers must use /c/<account_ids>/mcp.
+// When no OPERATOR_TOKEN is set (self-hosted single-user), everything is allowed.
+function requireOperator(req: Request, res: Response): boolean {
+  if (OPERATOR_TOKEN && !isOperatorRequest(req)) {
+    res.status(401).json({
+      jsonrpc: "2.0",
+      error: {
+        code: -32001,
+        message:
+          "Operator token required for unscoped access. For a single customer use /c/<account_ids>/mcp (no token needed). For full access pass the operator token via the X-Operator-Token header or ?operator_token=.",
+      },
+      id: null,
+    });
+    return false;
+  }
+  return true;
 }
 
 // Scope aliases — JSON env var mapping short names to comma-separated account IDs.
@@ -559,9 +581,23 @@ app.get("/scope-aliases", (_req, res) => {
   });
 });
 
-// ── Unscoped REST API (for internal / self-hosted use) ────────────────────
+// ── Unscoped REST API (operator-only when OPERATOR_TOKEN is set) ───────────
+// Customers use the scoped /c/:accountIds/api mount above instead.
 
-app.use("/api", apiRouter);
+app.use(
+  "/api",
+  (req: Request, res: Response, next: NextFunction) => {
+    if (OPERATOR_TOKEN && !isOperatorRequest(req)) {
+      res.status(401).json({
+        error:
+          "Operator token required for unscoped access. Use /c/<account_ids>/api for a single customer, or pass the operator token (X-Operator-Token header or ?operator_token=).",
+      });
+      return;
+    }
+    next();
+  },
+  apiRouter
+);
 
 // ── Unscoped OpenAPI Spec ─────────────────────────────────────────────────
 
@@ -657,11 +693,17 @@ app.delete("/c/:accountIds/mcp", optionalBearerAuth, handleMcpSession);
 // rebuilt with /c/<ids>/mcp. Self-hosted users (no OPERATOR_TOKEN) get
 // operator role by default.
 app.post("/mcp", optionalBearerAuth, (req, res) => {
-  const role: Role = isOperatorRequest(req) ? "operator" : "client";
-  handleMcpPost(req, res, undefined, role);
+  if (!requireOperator(req, res)) return;
+  handleMcpPost(req, res, undefined, "operator");
 });
-app.get("/mcp", optionalBearerAuth, handleMcpSession);
-app.delete("/mcp", optionalBearerAuth, handleMcpSession);
+app.get("/mcp", optionalBearerAuth, (req, res) => {
+  if (!requireOperator(req, res)) return;
+  handleMcpSession(req, res);
+});
+app.delete("/mcp", optionalBearerAuth, (req, res) => {
+  if (!requireOperator(req, res)) return;
+  handleMcpSession(req, res);
+});
 
 // Explicit operator endpoint — same as /mcp but ALWAYS requires the token
 // when OPERATOR_TOKEN is set. Use this URL in BMAsia internal MCP configs.

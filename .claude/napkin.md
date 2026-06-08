@@ -11,7 +11,7 @@ Curated runbook for this repo. Keep terse; prune aggressively.
 - `src/client.ts` — hardened GraphQL: AbortController timeout, retry/backoff (429/5xx/network), `Semaphore(3)` concurrency, rate-limit pacing, `errorPolicy`, `paginateConnection`. One shared SYB API token (Basic auth).
 - `src/queries.ts` — all GraphQL strings.
 - `src/tools.ts` — every tool registered via the `tool()` wrapper = error handling + operator-role gating (`OPERATOR_ONLY` / `if (isOperator)`) + automatic scope (keyed on `account_id`/`location_id`/`sound_zone_id(s)`). Playlist-splice helpers live at module scope.
-- `src/http.ts` — `/mcp` (operator if `OPERATOR_TOKEN` header matches, else client), `/c/<ids>/mcp` (scoped customer), `/operator/mcp`, plus REST `/api` + OpenAPI. `SCOPE_ALIASES` maps short names → account IDs.
+- `src/http.ts` — when `OPERATOR_TOKEN` is set, bare `/mcp`, `/operator/mcp`, and bare `/api` are **operator-only** (token via `X-Operator-Token` header or `?operator_token=` query); unscoped non-operator requests are denied (no all-accounts fallback). `/c/<ids>/mcp` (and `/c/<ids>/api`) = scoped customer, no token. `SCOPE_ALIASES` maps short names → account IDs. Self-host (no `OPERATOR_TOKEN`) = everything operator.
 - `src/api.ts` — REST mirror for ChatGPT Actions.
 
 ## SYB GraphQL gotchas (verified via introspection + Nina's scripts)
