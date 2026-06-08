@@ -31,47 +31,42 @@ MCP server connecting Soundtrack Your Brand's GraphQL API to Claude and ChatGPT.
 - `src/api.ts` - REST API router for ChatGPT Actions (Express)
 - `.env` - API credentials for local dev (NEVER commit)
 
-## Tools (26)
+## Tools
 
-### Discovery (5)
-1. `list_accounts` - Browse all accounts
-2. `search_account` - Search accounts by name
-3. `list_locations` - Get locations for an account
-4. `list_sound_zones` - Get zones + paired status
-5. `get_account_overview` - Full tree of accounts/locations/zones
+Tools are registered in `src/tools.ts` via a single `tool()` wrapper that adds
+(1) graceful error handling, (2) operator-role gating, and (3) automatic scope
+enforcement for scoped/customer connections (keyed on `account_id` /
+`location_id` / `sound_zone_id(s)` arg names).
 
-### Playback Control (5)
-6. `get_now_playing` - Current track in a zone
-7. `set_volume` - Adjust volume (0-16 typical)
-8. `skip_track` - Skip to next track
-9. `play` - Resume playback
-10. `pause` - Pause playback
+### Discovery
+`list_accounts`, `search_account`, `list_locations`, `list_sound_zones`, `get_account_overview`
 
-### Library & Music Discovery (5)
-11. `list_playlists` - Playlists in an account's music library
-12. `list_schedules` - Schedules in an account's music library
-13. `search_music` - Search catalog (playlists, tracks, artists, albums)
-14. `browse_categories` - Browse music categories + their playlists
-15. `get_playlist_tracks` - See tracks inside a playlist
+### Playback control
+`get_now_playing`, `set_volume` (0-16, `Volume!` scalar), `skip_track`, `play`, `pause`
 
-### Schedule Management (3)
-16. `create_schedule` - Create schedule with time slots (daily/weekday/weekend/specific days)
-17. `update_schedule` - Update an existing schedule (replaces all slots)
-18. `get_schedule_details` - See slots and playlists in a schedule
+### Music discovery
+`search_music` (playlist/track/artist/album), `browse_categories`, `list_playlists`, `list_schedules`, `get_playlist_tracks` (paginates), `get_artist_tracks`, `get_album_tracks`
 
-### Zone Assignment (2)
-19. `assign_source` - Assign a schedule/playlist to zones (makes music play)
-20. `get_zone_source` - See what schedule/playlist is assigned to a zone
+### Schedules
+`create_schedule` (weekly recurring; `presentAs:"schedule"`), `update_schedule`, `get_schedule_details`
 
-### Content Management (5)
-21. `create_playlist` - Create a manual playlist with optional tracks
-22. `queue_tracks` - Queue tracks to play next in a zone
-23. `block_track` - Block a track from playing in a zone
-24. `add_to_library` - Add schedule/playlist to music library
-25. `remove_from_library` - Remove from music library
+### Zone assignment
+`assign_source` (the action that makes music play), `get_zone_source`
 
-### AI Features (1)
-26. `generate_playlist` - AI-generated playlist from text description (non-functional: requires user session, not API token)
+### Playlist & content editing
+`create_playlist`, `playlist_add_tracks`, `playlist_remove_tracks`, `playlist_set_tracks` (replace/reorder), `update_playlist_info`, `queue_tracks`, `block_track`, `unblock_track`, `add_to_library`, `remove_from_library`
+
+### AI / orchestration
+`build_playlist_from_brief` (search + artist tracks → create → fill → add to library), `generate_playlist` (legacy `getMusicFromPrompt`; often needs an app session)
+
+### Lifecycle & admin (scoped client)
+`account_add_user`, `list_account_users`, `location_create`, `location_update`, `sound_zone_create`, `sound_zone_update_name`, `sound_zone_initiate_pairing`, `sound_zone_unpair`, `account_billing_status`, `sound_zone_full_state`, `sound_zone_playback_history`
+
+### Operator-only (billing / structural)
+`account_register`, `account_onboard` (full account end-to-end), `account_update_settings` (lockdown), `zone_update_settings`, `account_remove_user`, `account_update_user_roles`, `subscription_cancel`, `location_delete`, `sound_zone_delete`
+
+### Permanently disabled
+`subscription_activate` — the only billing-triggering action; intentionally NOT exposed. Activation is human-only in the Soundtrack dashboard.
 
 ## Customer Scoping
 Two methods:
@@ -109,3 +104,10 @@ URL path takes priority. Scoping affects account discovery tools (list_accounts,
 - **`BlockTrackInput.reasons` is an enum** — valid: `bad_context`, `dislike`, `explicit`, `other`, `playback`
 - **Playlist preview URLs** — `https://app.soundtrack.io/music/{id}` included in search, browse, list, and zone source results
 - **Schedules are weekly recurring only** — no UNTIL, DTSTART, or FREQ=DAILY. For event/date-bounded scheduling, redirect to Music Brief (https://bmasia-music-brief-v2.onrender.com/) or bmasiamusic.com
+- **Playlist editing = `spliceManualPlaylist`** — needs the playlist's `snapshot` token, which **stales after every edit**. The `appendPlaylistTracks`/`replacePlaylistTracks` helpers in `tools.ts` re-read `PLAYLIST_STATE` before each ≤100-track batch. `PLAYLIST_STATE` reads up to 500 tracks.
+- **`createSchedule` `presentAs` must be `"schedule"`** (not `"daily"`) — Nina's proven value; "daily" can break it.
+- **`addToMusicLibrary`/`removeFromMusicLibrary` payloads have no `musicLibrary` field** — select `__typename` (the previous `musicLibrary { id }` selection made these mutations fail).
+- **`account_register` / `location_create` physical address is OPTIONAL** — `AddressCreateInput` only requires addressLine1+city+country, and accounts/locations create fine with none. Don't over-require it.
+- **`client.ts` graphql() is hardened** — AbortController timeout (60s), retry+backoff on 429/5xx/network, `Semaphore(3)` shared-token concurrency cap, rate-limit header pacing (`x-ratelimiting-tokens-available`), `User-Agent: soundtrack-mcp/<ver>`. Pass `{ errorPolicy: "all" }` to tolerate partial GraphQL errors.
+- **Scope + role are enforced centrally** in the `tool()` wrapper in `tools.ts` — not per-handler. Operator-only tools are listed in `OPERATOR_ONLY` or registered inside `if (isOperator)`. Playlist/Schedule IDs have no owning-account field, so those edit tools rely on every `list_*` enumeration tool being account-scoped.
+- **`generate_playlist` (`getMusicFromPrompt`) usually needs a Soundtrack app session** — with an API token it often returns nothing. Use `build_playlist_from_brief` (catalog search + splice) instead.

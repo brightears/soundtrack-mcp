@@ -521,7 +521,7 @@ router.post(
     const input: Record<string, unknown> = {
       ownerId: req.params.accountId as string,
       name,
-      presentAs: "daily",
+      presentAs: "schedule",
       slots: convertSlots(slots),
     };
     if (description) input.description = description;
