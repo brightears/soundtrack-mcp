@@ -15,6 +15,10 @@ Talk to your AI assistant in natural language:
 - *"Assign that schedule to the lobby zone"*
 - *"Queue a specific track to play next"*
 - *"Show me all my sound zones"*
+- *"Build a 60-track deep-house playlist for the pool and put it on that zone"*
+- *"Add these 20 tracks to the Lobby Evening playlist"* (edits an existing playlist)
+- *"Show me Bonobo's tracks"* (artist & album catalogue browsing)
+- *"Onboard a new hotel account with Lobby, Pool and Spa zones"* (operator)
 
 ---
 

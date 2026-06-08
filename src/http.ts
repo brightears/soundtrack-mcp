@@ -94,8 +94,8 @@ function buildOpenApiSpec(baseUrl: string) {
     info: {
       title: "Soundtrack Your Brand",
       description:
-        "Full music management for business locations via Soundtrack. Browse accounts, control playback, search music, create schedules, assign playlists to zones, and generate AI playlists.",
-      version: "1.0.0",
+        "Music management for business locations via Soundtrack: browse accounts, control playback, search music, create schedules, assign playlists to zones, and generate AI playlists. NOTE: this REST surface covers the core subset; the MCP connector (/mcp or /c/<ids>/mcp) exposes the full toolset including playlist track editing, artist/album browsing, account onboarding, and admin tools.",
+      version: "1.1.0",
     },
     servers: [{ url: baseUrl }],
     paths: {
@@ -526,7 +526,7 @@ function buildOpenApiSpec(baseUrl: string) {
 // ── Health Check ───────────────────────────────────────────────────────────
 
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", server: "soundtrack-mcp", version: "1.0.0" });
+  res.json({ status: "ok", server: "soundtrack-mcp", version: "1.1.0" });
 });
 
 // ── Client-Scoped Routes (/c/:accountIds/*) ───────────────────────────────
@@ -594,7 +594,7 @@ async function handleMcpPost(
     // New session
     const server = new McpServer({
       name: "soundtrack-mcp",
-      version: "1.0.0",
+      version: "1.1.0",
     });
 
     registerTools(server, accountIds, role);

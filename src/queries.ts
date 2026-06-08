@@ -357,21 +357,20 @@ mutation BlockTrack($input: BlockTrackInput!) {
   }
 }`;
 
+// Payload field selection uses __typename — the only field guaranteed valid on
+// every mutation payload. (The previous `musicLibrary { id }` selection is not a
+// field on these payloads and made the mutations fail.)
 export const ADD_TO_MUSIC_LIBRARY = `
 mutation AddToMusicLibrary($input: AddToMusicLibraryInput!) {
   addToMusicLibrary(input: $input) {
-    musicLibrary {
-      id
-    }
+    __typename
   }
 }`;
 
 export const REMOVE_FROM_MUSIC_LIBRARY = `
 mutation RemoveFromMusicLibrary($input: RemoveFromMusicLibraryInput!) {
   removeFromMusicLibrary(input: $input) {
-    musicLibrary {
-      id
-    }
+    __typename
   }
 }`;
 
@@ -548,5 +547,156 @@ query SoundZonePlaybackHistory($id: ID!, $first: Int!) {
         }
       }
     }
+  }
+}`;
+
+// ── Playlist Editing (manual playlists) ──────────────────────────────────────
+// spliceManualPlaylist edits the track list in place. It needs the playlist's
+// current `snapshot` token, which STALES after every edit — re-read PLAYLIST_STATE
+// before each splice batch. Batches are capped at 100 track IDs.
+
+export const PLAYLIST_STATE = `
+query PlaylistState($id: ID!) {
+  playlist(id: $id) {
+    id
+    name
+    snapshot
+    tracks(first: 500) {
+      edges { node { id } }
+    }
+  }
+}`;
+
+export const PLAYLIST_TRACKS_PAGE = `
+query PlaylistTracksPage($id: ID!, $first: Int!, $after: String) {
+  playlist(id: $id) {
+    id
+    name
+    tracks(first: $first, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      edges { node { id name artists { name } } }
+    }
+  }
+}`;
+
+export const SPLICE_PLAYLIST = `
+mutation SplicePlaylist($input: SplicePlaylistInput!) {
+  spliceManualPlaylist(input: $input) {
+    id
+    name
+  }
+}`;
+
+export const UPDATE_MANUAL_PLAYLIST = `
+mutation UpdateManualPlaylist($input: UpdateManualPlaylistInfoInput!) {
+  updateManualPlaylist(input: $input) {
+    id
+    name
+  }
+}`;
+
+// ── Music Discovery (artist / album catalogues) ──────────────────────────────
+
+export const ARTIST_TRACKS = `
+query ArtistTracks($id: ID!, $first: Int!, $after: String) {
+  artist(id: $id) {
+    id
+    name
+    tracks(first: $first, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      edges {
+        node {
+          id
+          name
+          version
+          durationMs
+          artists { name }
+          album { title }
+        }
+      }
+    }
+  }
+}`;
+
+export const ALBUM_TRACKS = `
+query AlbumTracks($id: ID!) {
+  album(id: $id) {
+    id
+    title
+    artists { name }
+    tracks(first: 200) {
+      edges {
+        node {
+          id
+          name
+          version
+          durationMs
+          artists { name }
+        }
+      }
+    }
+  }
+}`;
+
+// ── Admin: Account / Zone settings & user management ─────────────────────────
+
+export const ACCOUNT_UPDATE_SETTINGS = `
+mutation AccountUpdateSettings($input: AccountUpdateInput!) {
+  accountUpdate(input: $input) {
+    account {
+      id
+      businessName
+      settings {
+        restrictEditMusic
+        restrictBlockTracks
+        restrictDiscoverMusic
+        restrictUnpairingFromPairedDevices
+        filterExplicit
+      }
+    }
+  }
+}`;
+
+export const SOUND_ZONE_UPDATE_SETTINGS = `
+mutation SoundZoneUpdateSettings($input: SoundZoneUpdateSettingsInput!) {
+  soundZoneUpdateSettings(input: $input) {
+    soundZones { id name }
+  }
+}`;
+
+export const UNBLOCK_TRACK = `
+mutation UnblockTrack($input: UnblockTrackInput!) {
+  unblockTrack(input: $input) {
+    __typename
+  }
+}`;
+
+export const ACCOUNT_USERS = `
+query AccountUsers($id: ID!) {
+  account(id: $id) {
+    id
+    businessName
+    access {
+      users(first: 100) {
+        edges { role contact node { id email name } }
+      }
+      pendingUsers(first: 100) {
+        edges { role node { email } }
+      }
+    }
+  }
+}`;
+
+export const ACCOUNT_REMOVE_USER = `
+mutation AccountRemoveUser($input: AccountRemoveUserInput!) {
+  accountRemoveUser(input: $input) {
+    __typename
+  }
+}`;
+
+export const ACCOUNT_UPDATE_USER_ROLES = `
+mutation AccountUpdateUserRoles($input: AccountUpdateUserRolesInput!) {
+  accountUpdateUserRoles(input: $input) {
+    __typename
   }
 }`;
